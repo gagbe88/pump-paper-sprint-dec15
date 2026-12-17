@@ -33,9 +33,14 @@ MAX_HOLD_SLOTS = 6_000
 STAGNANT_SLOTS = 3_000
 STAGNANT_RETURN_BPS = 0
 REENTRY_COOLDOWN_SLOTS = 600
+# Enter on a buyer's trade, never on a seller's: a sell is the tape turning against the entry.
+ENTRY_ON_BUY_EVENT = True
 
 # Traction filter. Every threshold has to clear before a coin is bought.
 MIN_REAL_RESERVES = 3 * SOL
+# A curve already deep into its run is a late entry: the buy is likely to be the top and the
+# curve can complete under us, so coins past this reserve level are left alone.
+MAX_REAL_RESERVES = 60 * SOL
 MIN_TRADE_BATCHES = 3
 MIN_AGE_SLOTS = 8
 MAX_AGE_SLOTS = 2_400
@@ -147,6 +152,8 @@ def _traction(track, slot):
         return False
     if track["real_reserves"] < MIN_REAL_RESERVES:
         return False
+    if track["real_reserves"] > MAX_REAL_RESERVES:
+        return False
     flow = track["flow"]
     if len(flow) < MIN_TRADE_BATCHES:
         return False
@@ -250,6 +257,8 @@ def on_batch(state, batch):
         if len(orders) >= caps["max_orders_per_batch"] or open_slots <= 0:
             break
         if event["event"] != "TradeEvent":
+            continue
+        if ENTRY_ON_BUY_EVENT and not event["is_buy"]:
             continue
         mint = event["mint"]
         if mint in pending_buys or mint in state.positions:
